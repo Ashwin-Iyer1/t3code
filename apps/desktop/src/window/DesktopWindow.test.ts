@@ -132,6 +132,7 @@ function makeFakeBrowserWindow() {
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     hide: vi.fn(),
     isDestroyed: vi.fn(() => false),
+    isFocused: vi.fn(() => false),
     isFullScreen: vi.fn(() => false),
     isMaximized: vi.fn(() => false),
     isMinimized: vi.fn(() => false),
@@ -732,9 +733,11 @@ describe("DesktopWindow", () => {
         close({ preventDefault });
         assert.equal(preventDefault.mock.calls.length, 1);
         yield* Ref.set(state.quitting, false);
+        close({ preventDefault });
+        assert.equal(preventDefault.mock.calls.length, 2);
         yield* closeToTray.configure(false);
         close({ preventDefault });
-        assert.equal(preventDefault.mock.calls.length, 1);
+        assert.equal(preventDefault.mock.calls.length, 2);
       }).pipe(Effect.provide(layer));
     }),
   );

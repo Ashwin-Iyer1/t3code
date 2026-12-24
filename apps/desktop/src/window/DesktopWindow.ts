@@ -721,7 +721,11 @@ export const make = Effect.gen(function* () {
     flushMainWindowBounds = flushBoundsPersist;
 
     yield* previewManager.setMainWindow(window);
-    yield* closeToTray.attach({ window, popouts: threadPopouts, open: revealMain(window) });
+    yield* closeToTray.attach({
+      window,
+      popouts: threadPopouts,
+      open: revealOrCreateMain.pipe(Effect.ignoreCause),
+    });
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return Option.none();

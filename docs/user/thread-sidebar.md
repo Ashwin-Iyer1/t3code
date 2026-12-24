@@ -144,7 +144,7 @@ In the desktop app, enable **Settings → Labs → Thread pop-out windows**. The
 - When you follow a link to another thread from a pop-out, its own window comes forward if it has one. Otherwise, the thread opens in the main window. A quote takes you to the quoted text in the window that shows it.
 - New threads, Settings, and the command palette open in the main window. The pop-out stays open.
 - A browser tab that the desktop app hosts stays in the main window. Its tab in the pop-out offers **Return to main window to view browser**. Side chats and other threads opened as right-panel tabs show again when the thread returns.
-- Pop-outs close with the main window. If the app [keeps running when you close it](./background-service.md#keep-the-desktop-app-running-when-you-close-it), they hide and come back with it.
+- Pop-outs close with the main window. With **Minimize to menu bar on close** or **Minimize to system tray on close** [turned on](./background-service.md#keep-the-desktop-app-running-when-you-close-it), they hide and come back with it.
 
 ## Side chats
 

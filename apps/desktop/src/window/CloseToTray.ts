@@ -71,7 +71,7 @@ const make = Effect.gen(function* () {
   let open = Effect.void;
 
   const openWindow = () => {
-    if (!Ref.getUnsafe(desktopState.quitting)) runFork(open);
+    runFork(open);
   };
   const buildMenu = () =>
     Electron.Menu.buildFromTemplate([
@@ -82,14 +82,13 @@ const make = Effect.gen(function* () {
       },
     ]);
   const unsubscribe = onLocaleChange(() => tray?.setContextMenu(buildMenu()));
+  // The icon stays until the app exits: destroying it forgets where the user dragged it.
   yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
 
   const configure = Effect.fn("desktop.closeToTray.configure")(
     (enabled: boolean) =>
       Effect.try({
         try: () => {
-          // Destroying the icon forgets where the user dragged it, so quitting must leave it alone.
-          if (Ref.getUnsafe(desktopState.quitting)) return;
           if (!enabled) {
             tray?.destroy();
             tray = undefined;
@@ -101,7 +100,11 @@ const make = Effect.gen(function* () {
           const icon = mac ? new Electron.Tray(path, MAC_TRAY_GUID) : new Electron.Tray(path);
           icon.setToolTip(environment.displayName);
           icon.setContextMenu(buildMenu());
-          if (!mac) icon.on("click", openWindow);
+          if (!mac) {
+            icon.on("click", openWindow);
+            // Windows reports a second click within the double-click time only as this event.
+            icon.on("double-click", openWindow);
+          }
           tray = icon;
         },
         catch: (cause) => new TrayIconError({ cause }),
@@ -111,15 +114,18 @@ const make = Effect.gen(function* () {
 
   return CloseToTray.of({
     configure,
-    attach: Effect.fn("desktop.closeToTray.attach")(function* ({ window, popouts, open: reveal }) {
-      open = reveal;
-      window.on("closed", () => {
-        if (open === reveal) open = Effect.void;
-      });
+    attach: Effect.fn("desktop.closeToTray.attach")(function* (input) {
+      const { window, popouts } = input;
+      open = input.open;
       const settings = yield* clientSettings.get.pipe(Effect.catch(() => Effect.succeedNone));
       yield* configure(Option.isSome(settings) && settings.value.closeToTray);
 
       const hidden = new Set<Electron.BrowserWindow>();
+      const hideWindow = (target: Electron.BrowserWindow) => {
+        // Windows leaves the keyboard on a hidden window unless another one is activated first.
+        if (!mac && target.isFocused()) target.blur();
+        target.hide();
+      };
       const hide = Effect.gen(function* () {
         if (mac) {
           yield* Effect.forEach([window, ...popouts.values()], leaveFullScreen, {
@@ -128,11 +134,12 @@ const make = Effect.gen(function* () {
           });
         }
         if (!tray || Ref.getUnsafe(desktopState.quitting) || window.isDestroyed()) return;
-        window.hide();
+        hideWindow(window);
         for (const popout of popouts.values()) {
-          if (popout.isDestroyed()) continue;
+          // A minimized pop-out is already out of the way, and showing it later would restore it.
+          if (popout.isDestroyed() || popout.isMinimized()) continue;
           hidden.add(popout);
-          popout.hide();
+          hideWindow(popout);
         }
         if (mac) Electron.app.setActivationPolicy("accessory");
       });
@@ -142,22 +149,19 @@ const make = Effect.gen(function* () {
         runFork(hide);
       });
 
-      const restorePopouts = () => {
-        if (hidden.size === 0 || window.isDestroyed() || !window.isVisible()) return;
+      const restore = () => {
+        if (window.isDestroyed() || !window.isVisible()) return;
+        if (Electron.app.dock?.isVisible() === false) void Electron.app.dock.show();
+        if (hidden.size === 0) return;
         for (const popout of hidden) {
           if (!popout.isDestroyed()) popout.showInactive();
         }
         hidden.clear();
         window.moveTop();
       };
-      window.on("show", () => {
-        if (window.isVisible() && Electron.app.dock?.isVisible() === false) {
-          void Electron.app.dock.show();
-        }
-        restorePopouts();
-      });
-      // macOS can coalesce the show event when a hidden window returns immediately.
-      window.on("focus", restorePopouts);
+      window.on("show", restore);
+      // macOS sends no show event when a hidden window returns at once.
+      window.on("focus", restore);
     }),
   });
 });

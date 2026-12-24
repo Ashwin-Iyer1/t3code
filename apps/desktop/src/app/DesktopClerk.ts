@@ -340,17 +340,32 @@ export const make = Effect.gen(function* () {
         void runPromise(webLinks.receive(url));
         return true;
       };
-      handleOpenUrl = (url) =>
-        startProviderAuthHandoff(url) ||
-        resumeProviderAuth(url) ||
-        openWebLink(url) ||
-        openAppLink(url);
+      const appSchemePrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://`;
+      const revealMainWindow = () => {
+        void runPromise(
+          Effect.gen(function* () {
+            const mainWindow = yield* electronWindow.currentMainOrFirst;
+            if (Option.isSome(mainWindow)) yield* electronWindow.reveal(mainWindow.value);
+          }),
+        );
+      };
+      handleOpenUrl = (url) => {
+        if (
+          startProviderAuthHandoff(url) ||
+          resumeProviderAuth(url) ||
+          openWebLink(url) ||
+          openAppLink(url)
+        )
+          return true;
+        // Clerk handles its own sign-in link, but only focuses the window, which cannot unhide it.
+        if (url.toLowerCase().startsWith(appSchemePrefix)) revealMainWindow();
+        return false;
+      };
       for (const url of pendingOpenUrls.splice(0)) handleOpenUrl(url);
       handleOpenFile = (file) => {
         void runPromise(webLinks.receive(NodeURL.pathToFileURL(file).href));
       };
       for (const file of pendingOpenFiles.splice(0)) handleOpenFile(file);
-      const appSchemePrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}://`;
       let relaunchAfterQuit = false;
       handleSecondInstance = (argv, additionalData) => {
         // dev-electron.mjs tags its launches. One that lost the single-instance lock to a
@@ -385,12 +400,7 @@ export const make = Effect.gen(function* () {
           value.toLowerCase().startsWith(appSchemePrefix),
         );
         if (!hasAppSchemeUrl && promptChannelSwitch(additionalData)) return;
-        void runPromise(
-          Effect.gen(function* () {
-            const mainWindow = yield* electronWindow.currentMainOrFirst;
-            if (Option.isSome(mainWindow)) yield* electronWindow.reveal(mainWindow.value);
-          }),
-        );
+        revealMainWindow();
       };
       for (const [argv, additionalData] of pendingSecondInstances.splice(0)) {
         handleSecondInstance(argv, additionalData);

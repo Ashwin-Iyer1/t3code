@@ -481,8 +481,6 @@ export function useSettingsRestore(onRestored?: () => void) {
   } = useTheme();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const isMac = isMacPlatform(navigator.platform);
-  const isWindows = isWindowsPlatform(navigator.platform);
 
   const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,
@@ -663,10 +661,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Delete confirmation`]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
-    ...(isElectron &&
-    (isMac || isWindows) &&
-    settings.closeToTray !== DEFAULT_UNIFIED_SETTINGS.closeToTray
-      ? [isMac ? gt`Minimize to menu bar on close` : gt`Minimize to system tray on close`]
+    ...(settings.closeToTray !== DEFAULT_UNIFIED_SETTINGS.closeToTray
+      ? [
+          isMacPlatform(navigator.platform)
+            ? gt`Minimize to menu bar on close`
+            : gt`Minimize to system tray on close`,
+        ]
       : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions

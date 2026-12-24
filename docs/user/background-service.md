@@ -48,12 +48,12 @@ T3CODE_HOST=127.0.0.1
 
 ## Keep the desktop app running when you close it
 
-On macOS and Windows, the desktop app can keep running without a window, so agents keep working and other devices stay connected. Turn it on under **Settings → General → Window**:
+On Windows, closing the last window quits T3 Code, which stops its agents and disconnects your other devices. On macOS, the app keeps running in the Dock. To move it out of the way instead, turn on the setting for your system under **Settings → General → Window**:
 
+- **Windows**: **Minimize to system tray on close** adds a T3 Code icon next to the clock on the taskbar. Closing the window leaves the app and its agents running there. If you don't see the icon, click the **Show hidden icons** arrow.
 - **macOS**: **Minimize to menu bar on close** adds a T3 Code icon to the menu bar. Closing the window also removes the Dock icon, so only the menu bar icon is left.
-- **Windows**: **Minimize to system tray on close** adds a T3 Code icon to the system tray. Closing the window leaves the app running there instead of quitting. Windows may put the icon behind the **Show hidden icons** arrow; drag it onto the taskbar to keep it in view.
 
-To bring the window back, choose **Open** from the icon's menu or start T3 Code again. To stop the app and its agents, choose **Quit** there.
+To bring the window back, choose **Open** from the icon's menu or start T3 Code again. To stop the app and its agents, choose **Quit**. On Windows, right-click the icon to see its menu.
 
 ## Keep the server responsive under memory pressure (Linux)
 
