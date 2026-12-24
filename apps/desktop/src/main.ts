@@ -42,6 +42,7 @@ import * as DesktopConnectionCatalogStore from "./app/DesktopConnectionCatalogSt
 import * as DesktopClerk from "./app/DesktopClerk.ts";
 import * as DesktopCustomFrontend from "./app/DesktopCustomFrontend.ts";
 import * as DesktopCliCommand from "./app/DesktopCliCommand.ts";
+import * as CloseToTray from "./window/CloseToTray.ts";
 import * as DesktopApplicationMenu from "./window/DesktopApplicationMenu.ts";
 import * as DesktopAssets from "./app/DesktopAssets.ts";
 import * as DesktopClockFormat from "./app/DesktopClockFormat.ts";
@@ -187,6 +188,7 @@ const layerDesktopPreview = PreviewManager.layer.pipe(
 );
 
 const layerDesktopWindow = DesktopWindow.layer.pipe(
+  Layer.provideMerge(CloseToTray.layer),
   Layer.provideMerge(layerDesktopServerExposure),
   Layer.provideMerge(layerDesktopPreview),
 );

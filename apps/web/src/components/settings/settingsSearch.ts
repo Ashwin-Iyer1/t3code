@@ -1127,6 +1127,28 @@ const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "minimize-to-menu-bar",
+    title: msg("Minimize to menu bar on close"),
+    to: "/settings/general",
+    searchTerms: [
+      msg({ context: "settings section for desktop app window behavior" })`Window`,
+      msg("top bar status bar tray dock icon hide background keep running close window"),
+    ],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
+    id: "minimize-to-system-tray",
+    title: msg("Minimize to system tray on close"),
+    to: "/settings/general",
+    searchTerms: [
+      msg({ context: "settings section for desktop app window behavior" })`Window`,
+      msg("tray hidden icons notification area taskbar hide background keep running close window"),
+    ],
+    desktopOnly: true,
+    windowsOnly: true,
+  },
+  {
     id: "text-generation-model",
     title: msg("Text generation model"),
     to: "/settings/threads",

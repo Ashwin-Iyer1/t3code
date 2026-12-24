@@ -292,6 +292,16 @@ export const make = Effect.gen(function* () {
           const shellHostedForeground =
             captureReveal && (await isWindowsShellHostedForeground().catch(() => false));
 
+          // Restoring the Dock after showing the window leaves the previous app's menu bar active.
+          if (platform === "darwin" && Electron.app.dock?.isVisible() === false) {
+            if (Electron.app.isActive()) {
+              await Electron.app.dock.show();
+              if (window.isDestroyed()) return;
+            } else {
+              Electron.app.setActivationPolicy("regular");
+            }
+          }
+
           if (window.isMinimized()) {
             window.restore();
           }

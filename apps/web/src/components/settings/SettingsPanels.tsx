@@ -92,7 +92,7 @@ import {
   resolveThreadDetailsVisibility,
   RESET_THREAD_DETAILS_ITEMS,
 } from "../chat/threadDetailsItems";
-import { isMacPlatform } from "../../lib/utils";
+import { isMacPlatform, isWindowsPlatform } from "../../lib/utils";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
@@ -481,6 +481,8 @@ export function useSettingsRestore(onRestored?: () => void) {
   } = useTheme();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const isMac = isMacPlatform(navigator.platform);
+  const isWindows = isWindowsPlatform(navigator.platform);
 
   const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,
@@ -661,6 +663,11 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Delete confirmation`]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
+    ...(isElectron &&
+    (isMac || isWindows) &&
+    settings.closeToTray !== DEFAULT_UNIFIED_SETTINGS.closeToTray
+      ? [isMac ? gt`Minimize to menu bar on close` : gt`Minimize to system tray on close`]
+      : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
@@ -783,6 +790,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
+      closeToTray: DEFAULT_UNIFIED_SETTINGS.closeToTray,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
@@ -886,6 +894,8 @@ export function GeneralSettingsPanel() {
   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
     ? settings.language
     : SYSTEM_LANGUAGE;
+  const isMac = isMacPlatform(navigator.platform);
+  const isWindows = isWindowsPlatform(navigator.platform);
 
   return (
     <SettingsPageContainer>
@@ -1204,6 +1214,48 @@ export function GeneralSettingsPanel() {
           />
         ) : null}
       </SettingsSection>
+
+      {isElectron && (isMac || isWindows) ? (
+        <SettingsSection
+          id="window"
+          title={gt({ context: "settings section for desktop app window behavior" })`Window`}
+        >
+          <SettingsRow
+            {...setting(isMac ? "minimize-to-menu-bar" : "minimize-to-system-tray")}
+            description={
+              isMac ? (
+                <T>Closing the window keeps T3 Code running in the menu bar instead of the Dock.</T>
+              ) : (
+                <T>
+                  Closing the window keeps T3 Code and its agents running in the system tray instead
+                  of quitting.
+                </T>
+              )
+            }
+            resetAction={
+              settings.closeToTray !== DEFAULT_UNIFIED_SETTINGS.closeToTray ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset close behavior to default`}
+                  onClick={() =>
+                    updateSettings({
+                      closeToTray: DEFAULT_UNIFIED_SETTINGS.closeToTray,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.closeToTray}
+                onCheckedChange={(checked) => updateSettings({ closeToTray: Boolean(checked) })}
+                aria-label={
+                  isMac ? gt`Minimize to menu bar on close` : gt`Minimize to system tray on close`
+                }
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection id="display" title={gt`Display`}>
         <SettingsRow
