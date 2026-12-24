@@ -455,7 +455,7 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
           });
         }
         // The steps below cannot show a window that was closed to the menu bar or system tray.
-        yield* electronWindow.reveal(window.value);
+        yield* electronWindow.reveal(window.value).pipe(Effect.ignoreCause);
         const minimized = yield* runPresentationOperation("check-window-minimized", () =>
           window.value.isMinimized(),
         );

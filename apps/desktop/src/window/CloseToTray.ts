@@ -154,7 +154,7 @@ const make = Effect.gen(function* () {
         if (Electron.app.dock?.isVisible() === false) void Electron.app.dock.show();
         if (hidden.size === 0) return;
         for (const popout of hidden) {
-          if (!popout.isDestroyed()) popout.showInactive();
+          if (!popout.isDestroyed() && !popout.isMinimized()) popout.showInactive();
         }
         hidden.clear();
         window.moveTop();
