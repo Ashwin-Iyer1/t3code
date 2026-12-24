@@ -150,6 +150,9 @@ const make = Effect.gen(function* () {
             concurrency: "unbounded",
             discard: true,
           });
+        } else if (window.isMinimized()) {
+          // The taskbar activates a minimized window just after closing it from its menu.
+          yield* Effect.sleep("100 millis");
         }
         if (!tray || Ref.getUnsafe(desktopState.quitting) || window.isDestroyed()) return;
         yield* hideWindow(window);
