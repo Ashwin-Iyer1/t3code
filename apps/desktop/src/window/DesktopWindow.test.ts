@@ -14,6 +14,11 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
+vi.mock("../electron/WindowsForeground.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../electron/WindowsForeground.ts")>()),
+  hideWindowsWindow: vi.fn(async () => undefined),
+}));
+
 vi.mock("electron", async (importOriginal) => ({
   ...(await importOriginal<typeof import("electron")>()),
   Menu: { buildFromTemplate: vi.fn() },
@@ -129,10 +134,10 @@ function makeFakeBrowserWindow() {
     focus: vi.fn(),
     getBackgroundColor: vi.fn(() => "#000000"),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
+    getNativeWindowHandle: vi.fn(() => Buffer.alloc(8)),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     hide: vi.fn(),
     isDestroyed: vi.fn(() => false),
-    isFocused: vi.fn(() => false),
     isFullScreen: vi.fn(() => false),
     isMaximized: vi.fn(() => false),
     isMinimized: vi.fn(() => false),
@@ -724,8 +729,11 @@ describe("DesktopWindow", () => {
         assert.isDefined(close);
         didCreateWindow(popout.window, { frameName: "t3-thread-popout:1" });
         const preventDefault = vi.fn();
+        const hidden = Promise.withResolvers<void>();
+        popout.hide.mockImplementation(() => hidden.resolve());
         close({ preventDefault });
         assert.equal(preventDefault.mock.calls.length, 1);
+        yield* Effect.promise(() => hidden.promise);
         assert.equal(main.hide.mock.calls.length, 1);
         assert.equal(popout.hide.mock.calls.length, 1);
 

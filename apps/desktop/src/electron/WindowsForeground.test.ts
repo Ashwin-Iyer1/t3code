@@ -37,6 +37,7 @@ function makeApi(input: {
       attach ? (input.attached ?? true) : true,
     ),
     setForegroundWindow: vi.fn(() => input.activated ?? true),
+    hideWindow: vi.fn(),
   } satisfies WindowsForegroundApi;
 }
 

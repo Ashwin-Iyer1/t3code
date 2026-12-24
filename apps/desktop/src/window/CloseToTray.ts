@@ -11,6 +11,7 @@ import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import { hideWindowsWindow } from "../electron/WindowsForeground.ts";
 import { m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 
@@ -48,6 +49,14 @@ const leaveFullScreen = Effect.fn("desktop.closeToTray.leaveFullScreen")(functio
     window.setFullScreen(false);
     return Effect.sync(() => window.removeListener("leave-full-screen", done));
   }).pipe(Effect.timeoutOption("3 seconds"));
+});
+
+// Chromium on Windows can mark a page hidden just after its window returns, which freezes it.
+const keepPageAwake = Effect.fn("desktop.closeToTray.keepPageAwake")(function* (
+  window: Electron.BrowserWindow,
+) {
+  yield* Effect.sleep("100 millis");
+  if (!window.isDestroyed() && window.isVisible() && !window.isMinimized()) window.showInactive();
 });
 
 const make = Effect.gen(function* () {
@@ -121,11 +130,20 @@ const make = Effect.gen(function* () {
       yield* configure(Option.isSome(settings) && settings.value.closeToTray);
 
       const hidden = new Set<Electron.BrowserWindow>();
-      const hideWindow = (target: Electron.BrowserWindow) => {
-        // Windows leaves the keyboard on a hidden window unless another one is activated first.
-        if (!mac && target.isFocused()) target.blur();
+      const hideWindow = Effect.fn("desktop.closeToTray.hideWindow")(function* (
+        target: Electron.BrowserWindow,
+      ) {
+        if (!mac) {
+          yield* Effect.promise(() =>
+            hideWindowsWindow(target.getNativeWindowHandle()).catch(() => undefined),
+          );
+          if (target.isDestroyed()) return;
+          target.once("show", () => {
+            runFork(keepPageAwake(target));
+          });
+        }
         target.hide();
-      };
+      });
       const hide = Effect.gen(function* () {
         if (mac) {
           yield* Effect.forEach([window, ...popouts.values()], leaveFullScreen, {
@@ -134,12 +152,12 @@ const make = Effect.gen(function* () {
           });
         }
         if (!tray || Ref.getUnsafe(desktopState.quitting) || window.isDestroyed()) return;
-        hideWindow(window);
+        yield* hideWindow(window);
         for (const popout of popouts.values()) {
           // A minimized pop-out is already out of the way, and showing it later would restore it.
           if (popout.isDestroyed() || popout.isMinimized()) continue;
+          yield* hideWindow(popout);
           hidden.add(popout);
-          hideWindow(popout);
         }
         if (mac) Electron.app.setActivationPolicy("accessory");
       });
@@ -154,7 +172,10 @@ const make = Effect.gen(function* () {
         if (Electron.app.dock?.isVisible() === false) void Electron.app.dock.show();
         if (hidden.size === 0) return;
         for (const popout of hidden) {
-          if (!popout.isDestroyed() && !popout.isMinimized()) popout.showInactive();
+          if (popout.isDestroyed() || popout.isMinimized()) continue;
+          popout.showInactive();
+          // Windows shows it behind the app that was used in the meantime.
+          popout.moveTop();
         }
         hidden.clear();
         window.moveTop();

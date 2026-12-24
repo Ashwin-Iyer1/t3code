@@ -21,6 +21,7 @@ export interface WindowsForegroundApi {
     attach: boolean,
   ) => boolean;
   readonly setForegroundWindow: (windowHandle: bigint) => boolean;
+  readonly hideWindow: (windowHandle: bigint) => void;
 }
 
 const WINDOWS_SHELL_HOSTED_WINDOW_CLASSES = new Set(["ApplicationFrameWindow"]);
@@ -65,6 +66,7 @@ function isWindowsShellHostedForegroundWithApi(api: WindowsForegroundApi): boole
 let windowsForegroundApiPromise: Promise<WindowsForegroundApi> | undefined;
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+const SW_HIDE = 0;
 
 export function loadWindowsForegroundApi(): Promise<WindowsForegroundApi> {
   windowsForegroundApiPromise ??= import("ffi-rs").then(({ DataType, load, open }) => {
@@ -207,6 +209,15 @@ export function loadWindowsForegroundApi(): Promise<WindowsForegroundApi> {
           paramsType: [DataType.BigInt],
           paramsValue: [windowHandle],
         }),
+      hideWindow: (windowHandle) => {
+        load({
+          library: user32,
+          funcName: "ShowWindow",
+          retType: DataType.Boolean,
+          paramsType: [DataType.BigInt, DataType.I32],
+          paramsValue: [windowHandle, SW_HIDE],
+        });
+      },
     } satisfies WindowsForegroundApi;
   });
   return windowsForegroundApiPromise;
@@ -216,6 +227,12 @@ export async function activateWindowsForeground(handleBuffer: Buffer): Promise<v
   const api = await loadWindowsForegroundApi();
   if (activateWindowsForegroundWithApi(handleBuffer, api)) return;
   throw new Error("Windows refused to activate the T3 Code window.");
+}
+
+/** Hides like other Windows apps do. Electron's hide() leaves the keyboard on the hidden window. */
+export async function hideWindowsWindow(handleBuffer: Buffer): Promise<void> {
+  const api = await loadWindowsForegroundApi();
+  api.hideWindow(nativeWindowHandle(handleBuffer));
 }
 
 export async function isWindowsShellHostedForeground(): Promise<boolean> {
