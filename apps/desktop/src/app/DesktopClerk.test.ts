@@ -466,7 +466,7 @@ it.effect(
     storageMock.mockReturnValue(storageAdapter);
     createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
     const listeners = new Map<string, (...args: unknown[]) => void>();
-    const revealed = Promise.withResolvers<void>();
+    let revealed = Promise.withResolvers<void>();
     const loadURL = vi.fn(async (_url: string) => undefined);
     const window = { loadURL };
     const electronApp = {
@@ -484,6 +484,8 @@ it.effect(
       yield* clerk.configure();
       const event = { preventDefault: vi.fn() };
       listeners.get("open-url")!(event, "t3code-dev://app/auth/callback?code=clerk-code");
+      yield* Effect.promise(() => revealed.promise);
+      revealed = Promise.withResolvers<void>();
       listeners.get("open-url")!(event, "t3code://app/welcome");
       assert.equal(loadURL.mock.calls.length, 0);
       assert.equal(event.preventDefault.mock.calls.length, 0);

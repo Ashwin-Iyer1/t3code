@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { DesktopSnapShotId } from "@t3tools/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -13,8 +14,20 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
 
+vi.mock("../electron/WindowsForeground.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../electron/WindowsForeground.ts")>()),
+  hideWindowsWindow: vi.fn(async () => undefined),
+}));
+
 vi.mock("electron", async (importOriginal) => ({
   ...(await importOriginal<typeof import("electron")>()),
+  Menu: { buildFromTemplate: vi.fn() },
+  Tray: class {
+    destroy = vi.fn();
+    on = vi.fn();
+    setContextMenu = vi.fn();
+    setToolTip = vi.fn();
+  },
   session: {
     fromPartition: vi.fn(() => ({
       getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/1.2.3"),
@@ -48,6 +61,7 @@ import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { QUIT_SHORTCUT_CHANNEL, SNAP_SHOT_EVENT_CHANNEL } from "../ipc/channels.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as CloseToTray from "./CloseToTray.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 import { QUIT_HOLD_DURATION_MS } from "./QuitHold.ts";
 import {
@@ -120,7 +134,9 @@ function makeFakeBrowserWindow() {
     focus: vi.fn(),
     getBackgroundColor: vi.fn(() => "#000000"),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
+    getNativeWindowHandle: vi.fn(() => Buffer.alloc(8)),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
+    hide: vi.fn(),
     isDestroyed: vi.fn(() => false),
     isFullScreen: vi.fn(() => false),
     isMaximized: vi.fn(() => false),
@@ -156,6 +172,7 @@ function makeFakeBrowserWindow() {
     window: window as unknown as Electron.BrowserWindow,
     getBounds: window.getBounds,
     getNormalBounds: window.getNormalBounds,
+    hide: window.hide,
     isDestroyed: window.isDestroyed,
     isFullScreen: window.isFullScreen,
     isMaximized: window.isMaximized,
@@ -183,10 +200,6 @@ function makeFakeBrowserWindow() {
   };
 }
 
-const layerDesktopClientSettings = Layer.mock(DesktopClientSettings.DesktopClientSettings)({
-  get: Effect.succeedNone,
-});
-
 const layerElectronApp = Layer.mock(ElectronApp.ElectronApp)({
   quit: Effect.void,
   preferredSystemLanguages: Effect.succeed(["en-US"]),
@@ -194,7 +207,7 @@ const layerElectronApp = Layer.mock(ElectronApp.ElectronApp)({
 
 const layerDesktopAssets = Layer.succeed(DesktopAssets.DesktopAssets, {
   iconPaths: Effect.succeed({
-    ico: Option.none<string>(),
+    ico: Option.some("/repo/resources/icon.ico"),
     icns: Option.none<string>(),
     png: Option.none<string>(),
   }),
@@ -247,6 +260,7 @@ function layerTest(input: {
   readonly mainWindow: Ref.Ref<Option.Option<Electron.BrowserWindow>>;
   readonly createdWindowOptions?: Electron.BrowserWindowConstructorOptions[];
   readonly desktopSettings?: DesktopAppSettings.DesktopSettings;
+  readonly clientSettings?: Option.Option<ClientSettings>;
   readonly mainWindowBoundsUpdates?: DesktopAppSettings.DesktopWindowBounds[];
   readonly mainWindowMaximizedUpdates?: boolean[];
   readonly beforeMainWindowBoundsUpdate?: (
@@ -342,6 +356,7 @@ function layerTest(input: {
   } satisfies ElectronWindow.ElectronWindow["Service"]);
 
   return DesktopWindow.layer.pipe(
+    Layer.provideMerge(CloseToTray.layer),
     Layer.provide(
       Layer.mergeAll(
         layerDesktopAssets,
@@ -355,7 +370,7 @@ function layerTest(input: {
           ? layerDesktopEnvironment
           : layerDesktopEnvironmentFor(input.platform),
         layerDesktopAppSettings,
-        layerDesktopClientSettings,
+        DesktopClientSettings.layerTest(input.clientSettings),
         layerDesktopServerExposure,
         DesktopState.layer,
         layerElectronApp,
@@ -689,6 +704,49 @@ describe("DesktopWindow", () => {
         assert.isTrue(Option.isNone(yield* Ref.get(mainWindow)));
         assert.equal(fake.send.mock.calls.length, 0);
       }).pipe(Effect.provide(layerTest({ window: fake.window, createCount, mainWindow })));
+    }),
+  );
+
+  it.effect("hides windows on close but allows quitting and disabling the tray", () =>
+    Effect.gen(function* () {
+      const main = makeFakeBrowserWindow();
+      const popout = makeFakeBrowserWindow();
+      const layer = layerTest({
+        platform: "win32",
+        window: main.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make(Option.none<Electron.BrowserWindow>()),
+        clientSettings: Option.some({ ...DEFAULT_CLIENT_SETTINGS, closeToTray: true }),
+      });
+      yield* Effect.gen(function* () {
+        const windows = yield* DesktopWindow.DesktopWindow;
+        const state = yield* DesktopState.DesktopState;
+        const closeToTray = yield* CloseToTray.CloseToTray;
+        yield* windows.createMain;
+        const didCreateWindow = main.webContentsListeners.get("did-create-window");
+        const close = main.windowListeners.get("close");
+        assert.isDefined(didCreateWindow);
+        assert.isDefined(close);
+        didCreateWindow(popout.window, { frameName: "t3-thread-popout:1" });
+        const preventDefault = vi.fn();
+        const hidden = Promise.withResolvers<void>();
+        popout.hide.mockImplementation(() => hidden.resolve());
+        close({ preventDefault });
+        assert.equal(preventDefault.mock.calls.length, 1);
+        yield* Effect.promise(() => hidden.promise);
+        assert.equal(main.hide.mock.calls.length, 1);
+        assert.equal(popout.hide.mock.calls.length, 1);
+
+        yield* Ref.set(state.quitting, true);
+        close({ preventDefault });
+        assert.equal(preventDefault.mock.calls.length, 1);
+        yield* Ref.set(state.quitting, false);
+        close({ preventDefault });
+        assert.equal(preventDefault.mock.calls.length, 2);
+        yield* closeToTray.configure(false);
+        close({ preventDefault });
+        assert.equal(preventDefault.mock.calls.length, 2);
+      }).pipe(Effect.provide(layer));
     }),
   );
 

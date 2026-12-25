@@ -292,6 +292,18 @@ export const make = Effect.gen(function* () {
           const shellHostedForeground =
             captureReveal && (await isWindowsShellHostedForeground().catch(() => false));
 
+          // Restoring the Dock after showing the window leaves the previous app's menu bar active.
+          if (platform === "darwin" && Electron.app.dock?.isVisible() === false) {
+            if (Electron.app.isActive()) {
+              await Electron.app.dock.show();
+              if (window.isDestroyed()) return;
+            } else {
+              Electron.app.setActivationPolicy("regular");
+            }
+          }
+
+          // On Windows, restoring a hidden window makes it visible but leaves its page asleep.
+          const wakePage = platform === "win32" && !window.isVisible();
           if (window.isMinimized()) {
             window.restore();
           }
@@ -300,7 +312,7 @@ export const make = Effect.gen(function* () {
             Electron.app.focus();
           }
 
-          if (captureReveal || !window.isVisible()) {
+          if (captureReveal || wakePage || !window.isVisible()) {
             window.show();
           }
 
